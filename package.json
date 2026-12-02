@@ -1,0 +1,34 @@
+{
+  "name": "recto-obsidian",
+  "version": "1.2.5",
+  "private": true,
+  "description": "Zotero PDF OCR, PDF-to-Markdown conversion, and bilingual reading for Obsidian",
+  "main": "main.js",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=cjs --platform=node --target=node18 --packages=external --sourcemap=external --outfile=main.js",
+    "build:watch": "esbuild src/main.js --bundle --format=cjs --platform=node --target=node18 --packages=external --sourcemap=external --outfile=main.js --watch",
+    "check": "node scripts/smoke-build.cjs",
+    "test": "node scripts/provider-tests.cjs && node scripts/smoke-build.cjs",
+    "verify": "npm run build && npm run check && node scripts/provider-tests.cjs",
+    "verify:equivalence": "node scripts/verify-equivalence.cjs",
+    "verify:equivalence:strict": "node scripts/verify-equivalence.cjs --strict"
+  },
+  "keywords": [
+    "obsidian",
+    "zotero",
+    "pdf",
+    "translation",
+    "mineru"
+  ],
+  "author": "Jensen Zheng",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@babel/parser": "^8.1.3",
+    "@babel/traverse": "^8.1.4",
+    "@babel/types": "^8.1.3",
+    "esbuild": "^0.28.2"
+  }
+}
