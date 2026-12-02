@@ -349,6 +349,52 @@ try {
 		assert.strictEqual(settings.translationApiKey, "openai-secret");
 	});
 
+
+	test("provider normalization keeps the API keys it was given", () => {
+		const normalized = providers.normalizeProviderSettings({
+			conversionProvider: "mineru",
+			mineruApiKey: "  mineru-secret  ",
+			translationProvider: "openai",
+			translationApiKey: "  openai-secret  ",
+		});
+		assert.strictEqual(normalized.mineruApiKey, "mineru-secret");
+		assert.strictEqual(normalized.translationApiKey, "openai-secret");
+	});
+
+	test("load, normalize and save keep the provider keys and drop only obsolete ones", () => {
+		// data.json 里存好的供应商设置，外加几条旧版本遗留的键。
+		const persisted = {
+			conversionProvider: "mineru",
+			mineruBaseUrl: "https://mineru.example",
+			mineruApiKey: "mineru-secret",
+			translationProvider: "openai",
+			translationBaseUrl: "https://api.example/v1",
+			translationApiKey: "openai-secret",
+			translationModel: "gpt-4o-mini",
+			translationTargetLanguage: "Japanese",
+			processingMode: "local",
+			providerApiKeys: { openai: "old-key" },
+			aiApiKey: "old-ai-key",
+			translationPrompt: "old-prompt",
+		};
+		// load：合并默认值 + 归一化供应商设置 + 剥掉废弃键。
+		const loaded = { ...settingsDefaults.DEFAULT_SETTINGS, ...persisted };
+		Object.assign(loaded, providers.normalizeProviderSettings(loaded));
+		assert.strictEqual(utils.stripObsoleteLocalSettings(loaded), true);
+		assert.strictEqual(loaded.mineruApiKey, "mineru-secret");
+		assert.strictEqual(loaded.translationApiKey, "openai-secret");
+		// save：写盘前还会再剥一次，密钥不能被清掉。
+		assert.strictEqual(utils.stripObsoleteLocalSettings(loaded), false);
+		assert.strictEqual(loaded.mineruApiKey, "mineru-secret");
+		assert.strictEqual(loaded.translationApiKey, "openai-secret");
+		// 只有名单里的旧键被删掉，现役的供应商设置一个都不能少。
+		for (const key of ["processingMode", "providerApiKeys", "aiApiKey", "translationPrompt"]) {
+			assert.ok(!(key in loaded), `${key} should have been stripped`);
+		}
+		for (const key of PROVIDER_SETTING_KEYS) {
+			assert.ok(key in loaded, `${key} must survive the obsolete setting cleanup`);
+		}
+	});
 	pending.push((async () => {
 		// 走真实的插件路径：loadPluginData → saveStateData → 重新 loadPluginData。
 		// 只调纯函数不够——密钥就是在加载与保存这两步之间被删掉的。

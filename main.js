@@ -6856,6 +6856,7 @@ ${line}${rest}`;
       let changed = false;
       for (const key of Object.keys(settings)) {
         if (!OBSOLETE_LOCAL_SETTING_KEYS.has(key)) continue;
+        if (Object.prototype.hasOwnProperty.call(__recto_settings_defaults.DEFAULT_SETTINGS, key)) continue;
         delete settings[key];
         changed = true;
       }

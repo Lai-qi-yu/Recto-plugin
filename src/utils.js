@@ -317,6 +317,9 @@ function stripObsoleteLocalSettings(settings) {
 	let changed = false;
 	for (const key of Object.keys(settings)) {
 		if (!OBSOLETE_LOCAL_SETTING_KEYS.has(key)) continue;
+		// 兜底：名单里的键只要已经变回现役设置（例如新的供应商字段），就绝不能删。
+		// 名单是历史快照，默认设置才是"现在还在用"的唯一真相。
+		if (Object.prototype.hasOwnProperty.call(__recto_settings_defaults.DEFAULT_SETTINGS, key)) continue;
 		delete settings[key];
 		changed = true;
 	}
