@@ -6824,7 +6824,6 @@ ${line}${rest}`;
       "processingMode",
       "providerApiKeys",
       "aiApiKey",
-      "translationApiKey",
       "modelVersion",
       "language",
       "uploadConcurrency",
@@ -6833,10 +6832,6 @@ ${line}${rest}`;
       "aiBaseUrl",
       "aiModel",
       "summaryPrompt",
-      "translationProvider",
-      "translationBaseUrl",
-      "translationModel",
-      "translationTargetLanguage",
       "translationPrompt",
       "translationRepairPrompt",
       "translationChineseRepairPrompt",
@@ -6860,7 +6855,7 @@ ${line}${rest}`;
       if (!settings || typeof settings !== "object") return false;
       let changed = false;
       for (const key of Object.keys(settings)) {
-        if (!OBSOLETE_LOCAL_SETTING_KEYS.has(key) && !/apiKey$/i.test(key)) continue;
+        if (!OBSOLETE_LOCAL_SETTING_KEYS.has(key)) continue;
         delete settings[key];
         changed = true;
       }

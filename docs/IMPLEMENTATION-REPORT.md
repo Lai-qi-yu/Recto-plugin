@@ -269,6 +269,20 @@ Phase 2（加入服务配置后）同一脚本默认模式：原版所有内容*
   转换成功但翻译失败仍按原口径记为「部分完成」。
 - 本地翻译不支持摘要 → 明确记日志并跳过摘要，不伪装成已生成。
 
+### 2.7 供应商密钥的持久化修复（T155）
+
+首版实现里，用户填好的 MinerU / OpenAI 兼容密钥**重开设置页就没了**，
+转换时提示「缺少密钥」。根因在 `src/utils.js` 的 `stripObsoleteLocalSettings()`：
+它按 `/apiKey$/i` 这样的**后缀通配**清理旧 BYOK 残值，把 `mineruApiKey` 与
+`translationApiKey` 当成旧设置删掉；而且 `OBSOLETE_LOCAL_SETTING_KEYS` 名单里
+还留着 `translationProvider` / `translationBaseUrl` / `translationModel` /
+`translationTargetLanguage`——这四个键在 v1.0.0 的 `LEGACY_BYOK_SETTING_KEYS`
+里是旧本地翻译的配置，现在被新服务重新启用，于是供应商选择也被一并抹掉。
+
+修复：清理只认**显式名单**，不再按后缀通配；名单里移除那五个重新启用的键。
+`mineruApiKey` 在 v1.0.0 时同样是 BYOK 键（当时随本地 BYOK 下线一起清掉），
+现在重新启用，因此也不再在名单里。
+
 ---
 
 ## 三、验证结果
@@ -293,7 +307,7 @@ node scripts/verify-equivalence.cjs %TEMP%\recto-main-phase1.js --strict
       - DEFAULT_SETTINGS: baseline preserved, added 0 provider keys
 ```
 
-### 3.2 服务单测（`scripts/provider-tests.cjs`，16 例）
+### 3.2 服务单测（`scripts/provider-tests.cjs`，18 例）
 
 - 默认设置仍在 Recto 云端且校验通过；MinerU 缺 Token / OpenAI 缺 Key /
   custom 目标语言为空都被拒绝（不会回退）。
@@ -304,6 +318,12 @@ node scripts/verify-equivalence.cjs %TEMP%\recto-main-phase1.js --strict
   `{files:[{name,data_id,is_ocr}], model_version, language, enable_formula, enable_table}`
   与官方文档一致、`Authorization: Bearer <token>` 正确、PUT 上传、轮询
   `/api/v4/extract-results/batch/{batch_id}`、下载 `full_zip_url` 全部发生。
+- **旧设置清理不吃掉现在的供应商设置**：`OBSOLETE_LOCAL_SETTING_KEYS` 与 19 个供应商设置键
+  的交集必须为空（回归防护）；`processingMode` / `aiApiKey` / `providerApiKeys` /
+  `translationPrompt` / `backendBillingMode` 仍照旧剥掉。
+- **密钥在「加载 → 保存 → 重开」之间不丢**：走真实的 `loadPluginData()` →
+  `saveStateData()` → 再次 `loadPluginData()`，`mineruApiKey` / `translationApiKey`
+  与供应商选择全程保留（回归用例在修复前会失败）。
 - **OpenAI 兼容翻译**（HTTP 层打桩）：产出的块级对齐契约通过
   `validateRectoTranslationAlignment()`（与云端结果同一校验函数）；
   超长文本按 `translationMaxCharsPerRequest` 分段；能从 ```json 围栏里解析结果。

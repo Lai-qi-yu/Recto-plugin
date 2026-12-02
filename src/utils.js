@@ -295,11 +295,15 @@ function validateApiUrl(raw, label) {
 	throw new Error(`${label || "API URL"} 必须使用 HTTPS；HTTP 仅允许 localhost/127.0.0.1/::1`);
 }
 
+// 本地 BYOK 时代下线后遗留的旧设置键（源自 v1.0.0 的 LEGACY_BYOK_SETTING_KEYS）。
+// 只按这份**显式名单**删除，绝不能再按 /apiKey$/i 之类的后缀通配清理：
+// mineruApiKey 与 translationApiKey 现在是正式的供应商设置，后缀通配会把用户的密钥删掉。
+// （mineruApiKey 在 v1.0.0 时也是 BYOK 键，当时随本地 BYOK 一起清掉；现在重新启用，所以不在名单里。）
+// 新增供应商设置前，先确认它不在这份名单里。
 const OBSOLETE_LOCAL_SETTING_KEYS = new Set([
-	"processingMode", "providerApiKeys", "aiApiKey", "translationApiKey",
+	"processingMode", "providerApiKeys", "aiApiKey",
 	"modelVersion", "language", "uploadConcurrency", "aiConcurrency",
 	"aiProvider", "aiBaseUrl", "aiModel", "summaryPrompt",
-	"translationProvider", "translationBaseUrl", "translationModel", "translationTargetLanguage",
 	"translationPrompt", "translationRepairPrompt", "translationChineseRepairPrompt",
 	"translationRepairMarkdown", "translationRepairChinese", "translationOverwriteExisting",
 	"translationSkipChinese", "singleFileOutputMode", "singleFileOutputFolder", "resultConcurrency",
@@ -312,7 +316,7 @@ function stripObsoleteLocalSettings(settings) {
 	if (!settings || typeof settings !== "object") return false;
 	let changed = false;
 	for (const key of Object.keys(settings)) {
-		if (!OBSOLETE_LOCAL_SETTING_KEYS.has(key) && !/apiKey$/i.test(key)) continue;
+		if (!OBSOLETE_LOCAL_SETTING_KEYS.has(key)) continue;
 		delete settings[key];
 		changed = true;
 	}

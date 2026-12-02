@@ -303,7 +303,92 @@ try {
 		const parsed = openai.extractJson("```json\n{\"translations\":[{\"id\":\"a\",\"text\":\"b\"}]}\n```");
 		assert.deepStrictEqual(parsed.translations, [{ id: "a", text: "b" }]);
 	});
-} finally {
+
+	// ── T155：旧设置清理不能吃掉现在的供应商设置 ────────────────────
+	// 曾经的 bug：清理逻辑按 /apiKey$/i 之类的后缀通配删键，
+	// 把 mineruApiKey / translationApiKey 当成旧 BYOK 残值删掉，
+	// 用户重开设置页发现密钥没了，转换时提示「缺少密钥」。
+	const utils = require("../src/utils.js");
+	const settingsDefaults = require("../src/settings/defaults.js");
+	const { RectoPlugin } = require("../src/plugin/index.js");
+
+	const PROVIDER_SETTING_KEYS = [
+		"conversionProvider", "mineruBaseUrl", "mineruApiKey", "mineruModelVersion",
+		"mineruOcr", "mineruFormula", "mineruTable", "mineruLanguage",
+		"mineruPollIntervalSeconds", "mineruTimeoutMinutes",
+		"translationProvider", "translationBaseUrl", "translationEndpoint", "translationApiKey",
+		"translationModel", "translationTargetMode", "translationTargetLanguage",
+		"translationTemperature", "translationMaxCharsPerRequest",
+	];
+
+	test("the obsolete setting list never covers a live provider setting", () => {
+		const obsolete = utils.OBSOLETE_LOCAL_SETTING_KEYS;
+		const clash = PROVIDER_SETTING_KEYS.filter(key => obsolete.has(key));
+		assert.deepStrictEqual(clash, [], `obsolete list must not contain: ${clash.join(", ")}`);
+		for (const key of PROVIDER_SETTING_KEYS) {
+			assert.ok(Object.prototype.hasOwnProperty.call(settingsDefaults.DEFAULT_SETTINGS, key), `${key} missing from DEFAULT_SETTINGS`);
+		}
+	});
+
+	test("obsolete local settings are still stripped", () => {
+		const settings = {
+			processingMode: "local",
+			aiApiKey: "old-ai-key",
+			providerApiKeys: { openai: "old-key" },
+			translationPrompt: "old-prompt",
+			backendBillingMode: "membership",
+			mineruApiKey: "mineru-secret",
+			translationApiKey: "openai-secret",
+		};
+		const changed = utils.stripObsoleteLocalSettings(settings);
+		assert.strictEqual(changed, true);
+		for (const key of ["processingMode", "aiApiKey", "providerApiKeys", "translationPrompt", "backendBillingMode"]) {
+			assert.ok(!(key in settings), `${key} should have been stripped`);
+		}
+		assert.strictEqual(settings.mineruApiKey, "mineru-secret");
+		assert.strictEqual(settings.translationApiKey, "openai-secret");
+	});
+
+	pending.push((async () => {
+		// 走真实的插件路径：loadPluginData → saveStateData → 重新 loadPluginData。
+		// 只调纯函数不够——密钥就是在加载与保存这两步之间被删掉的。
+		const plugin = Object.create(RectoPlugin.prototype);
+		plugin.app = { vault: { adapter: {} }, workspace: {} };
+		let persisted = null;
+		plugin.loadData = async () => ({
+			settings: {
+				conversionProvider: "mineru",
+				mineruBaseUrl: "https://mineru.example",
+				mineruApiKey: "mineru-secret",
+				mineruModelVersion: "vlm",
+				translationProvider: "openai",
+				translationBaseUrl: "https://api.example/v1",
+				translationApiKey: "openai-secret",
+				translationModel: "gpt-4o-mini",
+				translationTargetLanguage: "Japanese",
+			},
+		});
+		plugin.saveData = async (data) => { persisted = data; };
+
+		await plugin.loadPluginData();
+		assert.strictEqual(plugin.settings.mineruApiKey, "mineru-secret");
+		assert.strictEqual(plugin.settings.translationApiKey, "openai-secret");
+		assert.strictEqual(plugin.settings.conversionProvider, "mineru");
+		assert.strictEqual(plugin.settings.translationProvider, "openai");
+
+		await plugin.saveStateData();
+		assert.strictEqual(persisted.settings.mineruApiKey, "mineru-secret");
+		assert.strictEqual(persisted.settings.translationApiKey, "openai-secret");
+		assert.strictEqual(persisted.settings.translationProvider, "openai");
+
+		// 重开插件：从落盘的 data.json 再读一次，密钥与供应商选择都必须在。
+		plugin.loadData = async () => persisted;
+		await plugin.loadPluginData();
+		assert.strictEqual(plugin.settings.mineruApiKey, "mineru-secret");
+		assert.strictEqual(plugin.settings.translationApiKey, "openai-secret");
+		assert.strictEqual(plugin.settings.conversionProvider, "mineru");
+		assert.strictEqual(plugin.settings.translationProvider, "openai");
+	})());} finally {
 	restore();
 }
 
